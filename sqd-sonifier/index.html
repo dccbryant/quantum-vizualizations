@@ -130,8 +130,10 @@ button{font:inherit;color:inherit}
 .toggles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 @media (min-width:620px){.toggles{grid-template-columns:repeat(4,1fr)}}
 .pair{display:grid;grid-template-columns:1.6fr 1fr;gap:8px}
-.pair>div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.pair label{font-size:12px;color:var(--text-3)}
+.pair>div,.voices>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pair label,.voices label{font-size:12px;color:var(--text-3)}
+.voices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (min-width:620px){.voices{grid-template-columns:repeat(4,1fr)}}
 .ctl select{appearance:none;-webkit-appearance:none;width:100%;min-height:48px;padding:0 36px 0 12px;font:inherit;font-size:16px;color:var(--text);background:var(--layer) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23c6c6c6' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:0;border-bottom:1px solid var(--text-3);border-radius:0;cursor:pointer}
 .ctl select:disabled{opacity:.4;cursor:default}
 .toggles button{min-height:48px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;padding:6px 10px;text-align:left;color:var(--text-3)}
@@ -149,6 +151,7 @@ button{font:inherit;color:inherit}
         <option value="dorian">Dorian</option>
         <option value="minor">Natural minor</option>
         <option value="major">Major</option>
+        <option value="octa">Octatonic</option>
         <option value="just">Just intonation</option>
         <option value="raw">Raw physics</option>
       </select></div>
@@ -165,6 +168,13 @@ button{font:inherit;color:inherit}
     <button type="button" id="lay-arp" aria-pressed="true">Arpeggio</button>
     <button type="button" id="lay-ref" aria-pressed="true">Reference</button>
   </div>
+  <div class="voices" role="group" aria-label="Voices">
+    <div><label for="voice-chord">Spectrum voice</label><select id="voice-chord"></select></div>
+    <div><label for="voice-grains">Shots voice</label><select id="voice-grains"></select></div>
+    <div><label for="voice-arp">Arpeggio voice</label><select id="voice-arp"></select></div>
+    <div><label for="voice-ref">Reference voice</label><select id="voice-ref"></select></div>
+  </div>
+  <p class="hint">Voices change the instrument only. Pitch and timing still come from the calculation.</p>
 </section>
 
 <style>
@@ -181,7 +191,7 @@ button{font:inherit;color:inherit}
     <div><dt>Sustained tones are energy levels</dt><dd>Up to eight of the molecule's lowest levels, found by diagonalising the Hamiltonian inside the sampled subspace. They settle as shots accumulate, and the chord sinks into tune. The arpeggio plays the same levels from the bottom up, once per step.</dd></div>
     <div><dt>The reference tone is the right answer</dt><dd id="note-ref"></dd></div>
     <div><dt>Tuning</dt><dd id="note-tune"></dd></div>
-    <div id="note-timbre-box"><dt>Timbre follows the physics</dt><dd>Correlation energy recovered so far sets the depth of echo and reverb. The gap to the first excited level sets the brightness. The number of configurations sharing the ground state sets the richness of the lowest tone. A shot's waveform shows how many electrons it moved: sine for none, then triangle, sawtooth and square.</dd></div>
+    <div id="note-timbre-box"><dt>Timbre follows the physics</dt><dd>Correlation energy recovered so far sets the depth of echo and reverb. With the original voices, the gap to the first excited level sets the brightness, the number of configurations sharing the ground state sets the richness of the lowest tone, and a shot's waveform shows how many electrons it moved: sine for none, then triangle, sawtooth and square.</dd></div>
   </dl>
   <p id="prov"></p>
 </section>
@@ -543,6 +553,7 @@ const SCALES = {
   dorian: { name: 'Dorian', semis: [0, 2, 3, 5, 7, 9, 10] },
   minor:  { name: 'natural minor', semis: [0, 2, 3, 5, 7, 8, 10] },
   major:  { name: 'major', semis: [0, 2, 4, 5, 7, 9, 11] },
+  octa:   { name: 'the octatonic scale', semis: [0, 2, 3, 5, 6, 8, 9, 11] },
   just:   { name: 'just intonation', semis: [1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8].map(r => 12 * Math.log2(r)) }
 };
 const ROOTS = { 45: 'A2', 48: 'C3', 52: 'E3', 57: 'A3', 60: 'C4' };
@@ -622,7 +633,17 @@ function buildGraph(ctx) {
   const fb = ctx.createGain(); fb.gain.value = 0.32;
   G.dret = ctx.createGain(); G.dret.gain.value = 0;
   mix.connect(G.delay); G.delay.connect(fb); fb.connect(G.delay); G.delay.connect(G.dret); G.dret.connect(comp);
-  comp.connect(G.out); G.out.connect(ctx.destination);
+  comp.connect(G.out);
+  // Safety for the rare peak: untouched below 0.8 of full scale, eased into the ceiling above it,
+  // so a loud moment rounds off instead of clipping. The shaper reads inputs up to twice full scale.
+  const pre = ctx.createGain(); pre.gain.value = 0.5;
+  const guard = ctx.createWaveShaper(), curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / (curve.length - 1) * 2 - 1) * 2, a = Math.abs(x);
+    curve[i] = a <= 0.8 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2));
+  }
+  guard.curve = curve;
+  G.out.connect(pre); pre.connect(guard); guard.connect(ctx.destination);
 
   G.chordBus = ctx.createGain(); G.chordBus.connect(mix);
   G.grainBus = ctx.createGain(); G.grainBus.connect(mix);
@@ -647,8 +668,8 @@ function buildGraph(ctx) {
   G.rich = { osc: ro, filter: rf, gain: rg };
 
   G.ref = ctx.createOscillator(); G.ref.type = 'sine'; G.ref.frequency.value = rootHz();
-  const refGain = ctx.createGain(); refGain.gain.value = 0.07;
-  G.ref.connect(refGain); refGain.connect(G.refBus); G.ref.start();
+  G.refGain = ctx.createGain(); G.refGain.gain.value = 0.07;
+  G.ref.connect(G.refGain); G.refGain.connect(G.refBus); G.ref.start();
   return G;
 }
 
@@ -686,6 +707,74 @@ function tone(G, bus, when, f, dur, vel, type, pan, bright) {
   o.start(when); o.stop(when + dur + 0.03);
 }
 
+/* Which instrument plays each layer. 'default' is the original sound of that layer. */
+const VOICE = { chord: 'default', grains: 'default', arp: 'default', ref: 'default' };
+const VOICE_NAMES = { default: 'Original', epiano: 'Electric piano', bell: 'Bell', organ: 'Organ' };
+
+/* Electric piano: a sine carrier bent by a second sine at the same pitch, the bend
+   dying away as the note rings, plus a bright tine that is gone almost at once. */
+function epiano(G, bus, when, f, dur, vel, pan) {
+  const ctx = G.ctx, d = Math.max(0.25, dur);
+  const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+  car.frequency.setValueAtTime(f, when); mod.frequency.setValueAtTime(f, when);
+  const depth = f * (0.7 + 3.5 * vel);                      // harder notes bark more
+  mg.gain.setValueAtTime(depth, when);
+  mg.gain.exponentialRampToValueAtTime(Math.max(0.5, depth * 0.12), when + Math.min(d, 0.7));
+  mod.connect(mg); mg.connect(car.frequency);
+  const tine = ctx.createOscillator(), tg = ctx.createGain();
+  tine.frequency.setValueAtTime(Math.min(8000, f * 6.01), when);
+  tg.gain.setValueAtTime(0.0001, when);
+  tg.gain.exponentialRampToValueAtTime(0.25, when + 0.003);
+  tg.gain.exponentialRampToValueAtTime(0.0001, when + 0.07);
+  const peak = Math.max(0.0002, vel * 0.72 * Math.pow(Math.min(1, 700 / f), 0.45));
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(peak, when + 0.006);
+  g.gain.exponentialRampToValueAtTime(peak * 0.38, when + d * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + d);
+  car.connect(g); tine.connect(tg); tg.connect(g); panned(ctx, g, pan, bus);
+  for (const o of [car, mod, tine]) { o.start(when); o.stop(when + d + 0.05); }
+}
+
+/* Bell: the bending sine sits at an inharmonic ratio, which gives the clang. */
+function bell(G, bus, when, f, dur, vel, pan) {
+  const ctx = G.ctx, d = Math.max(0.5, dur * 1.4);
+  const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+  car.frequency.setValueAtTime(f, when); mod.frequency.setValueAtTime(f * 3.51, when);
+  const depth = f * 2.2;
+  mg.gain.setValueAtTime(depth, when);
+  mg.gain.exponentialRampToValueAtTime(Math.max(0.5, depth * 0.05), when + d);
+  mod.connect(mg); mg.connect(car.frequency);
+  const peak = Math.max(0.0002, vel * 0.78 * Math.pow(Math.min(1, 700 / f), 0.6));
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(peak, when + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + d);
+  car.connect(g); panned(ctx, g, pan, bus);
+  for (const o of [car, mod]) { o.start(when); o.stop(when + d + 0.05); }
+}
+
+/* Organ: three drawbars, held at full level for the length of the note. */
+function organ(G, bus, when, f, dur, vel, pan) {
+  const ctx = G.ctx, d = Math.max(0.12, dur), g = ctx.createGain();
+  const peak = Math.max(0.0002, vel * 0.34 * Math.pow(Math.min(1, 700 / f), 0.5));
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(peak, when + 0.02);
+  g.gain.setValueAtTime(peak, when + Math.max(0.03, d - 0.08));
+  g.gain.exponentialRampToValueAtTime(0.0001, when + d);
+  [[1, 1], [2, 0.5], [3, 0.28]].forEach(([mult, level]) => {
+    if (f * mult > 12000) return;
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.frequency.setValueAtTime(f * mult, when); og.gain.value = level;
+    o.connect(og); og.connect(g); o.start(when); o.stop(when + d + 0.05);
+  });
+  panned(ctx, g, pan, bus);
+}
+
+function note(G, bus, inst, when, f, dur, vel, pan) {
+  (inst === 'bell' ? bell : inst === 'organ' ? organ : epiano)(G, bus, when, f, dur, vel, pan);
+}
+/* How long a struck note lasts when it stands in for a sustained tone. */
+const heldFor = (inst, span) => inst === 'organ' ? span * 1.02 : Math.max(span * 2, 2.2);
+
 function hiss(G, when, pan, loud, dur) {
   const ctx = G.ctx, src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = G.noise;
@@ -715,10 +804,19 @@ function scheduleStep(G, sys, step, when, opt) {
   G.wet.gain.setTargetAtTime(raw ? 0.55 : Math.min(0.85, 0.35 + corr * 2.5), when, 0.2);
   G.dret.gain.setTargetAtTime(raw ? 0 : Math.min(0.45, 0.10 + corr * 1.7), when, 0.2);
   G.ref.frequency.setTargetAtTime(rootHz(), when, 0.02);
+  G.refGain.gain.setTargetAtTime(VOICE.ref === 'default' ? 0.07 : 0, when, 0.05);
+  if (VOICE.ref !== 'default') note(G, G.refBus, VOICE.ref, when, rootHz(), heldFor(VOICE.ref, span), 0.13, 0);
+  const cv = VOICE.chord;
 
   for (let k = 0; k < K_LEVELS; k++) {
     const v = G.voices[k];
-    if (k < ev.length) {
+    if (k < ev.length && cv !== 'default') {
+      // another instrument plays this level: strike it once per step
+      const f = pitchOf(ev[k], sys);
+      note(G, G.chordBus, cv, when, f, heldFor(cv, span), voiceLevel(k, f) * 1.1, k === 0 ? 0 : (k % 2 ? -1 : 1) * (0.2 + 0.08 * k));
+      v.gain.gain.setTargetAtTime(0, when, 0.05);
+      v.on = false;
+    } else if (k < ev.length) {
       const f = pitchOf(ev[k], sys);
       const want = raw || k === 0 ? 'sine' : 'triangle';
       if (v.osc.type !== want) v.osc.type = want;
@@ -733,11 +831,13 @@ function scheduleStep(G, sys, step, when, opt) {
   const f0 = ev.length ? pitchOf(ev[0], sys) : rootHz();
   G.rich.osc.frequency.setTargetAtTime(f0, when, 0.025);
   G.rich.filter.frequency.setTargetAtTime(Math.min(6000, f0 * (1.2 + 1.5 * (pr - 1))), when, 0.15);
-  G.rich.gain.gain.setTargetAtTime(raw || !ev.length ? 0 : 0.045 + 0.012 * (pr - 1), when, 0.15);
+  G.rich.gain.gain.setTargetAtTime(raw || !ev.length || cv !== 'default' ? 0 : 0.045 + 0.012 * (pr - 1), when, 0.15);
 
   // the levels, bottom to top, one per sixteenth
   for (let k = 0; k < ev.length; k++) {
-    tone(G, G.arpBus, when + k * slot, pitchOf(ev[k], sys), slot * 2.6, 0.15 / (1 + 0.16 * k) + 0.04, 'triangle', Math.sin(k * 2.1) * 0.6, raw ? 9000 : bright);
+    const af = pitchOf(ev[k], sys), av = 0.15 / (1 + 0.16 * k) + 0.04, ap = Math.sin(k * 2.1) * 0.6;
+    if (VOICE.arp === 'default') tone(G, G.arpBus, when + k * slot, af, slot * 2.6, av, 'triangle', ap, raw ? 9000 : bright);
+    else note(G, G.arpBus, VOICE.arp, when + k * slot, af, slot * 3.4, av, ap);
   }
 
   const grains = step.grains, stride = Math.max(1, Math.ceil(grains.length / maxGrains));
@@ -748,8 +848,10 @@ function scheduleStep(G, sys, step, when, opt) {
       const t = when + g.u * span * 0.94;
       if (g.kind === 'lost') { hiss(G, t, g.pan, 0.09, 0.09); continue; }
       const f = pitchOf(g.energy, sys);
-      if (g.kind === 'recovered') { hiss(G, t, g.pan, 0.06, 0.05); pluck(G, t + 0.07, f, g.pan * 0.7, g.isNew ? 0.2 : 0.085, g.isNew); }
-      else pluck(G, t, f, g.pan * 0.7, g.isNew ? 0.22 : 0.1, g.isNew);
+      const late = g.kind === 'recovered' ? 0.07 : 0, loud = g.kind === 'recovered' ? (g.isNew ? 0.2 : 0.085) : (g.isNew ? 0.22 : 0.1);
+      if (g.kind === 'recovered') hiss(G, t, g.pan, 0.06, 0.05);
+      if (VOICE.grains === 'default') pluck(G, t + late, f, g.pan * 0.7, loud, g.isNew);
+      else note(G, G.grainBus, VOICE.grains, t + late, f, g.isNew ? 1.3 : 0.45, loud, g.pan * 0.7);
       continue;
     }
     // scale tunings: shots land on the sixteenth-note grid, at most two to a slot
@@ -761,7 +863,9 @@ function scheduleStep(G, sys, step, when, opt) {
     const f = pitchOf(g.energy, sys, true);
     const type = WAVES[Math.min(3, g.order === undefined ? 1 : g.order)];
     if (g.kind === 'recovered') hiss(G, t, g.pan, 0.05, Math.min(0.05, slot * 0.5));
-    tone(G, G.grainBus, g.kind === 'recovered' ? t + slot * 0.5 : t, f, slot * (g.isNew ? 4.5 : 1.8), g.isNew ? 0.2 : 0.1, type, g.pan * 0.7, bright);
+    const st = g.kind === 'recovered' ? t + slot * 0.5 : t, sl = slot * (g.isNew ? 4.5 : 1.8), sv = g.isNew ? 0.2 : 0.1;
+    if (VOICE.grains === 'default') tone(G, G.grainBus, st, f, sl, sv, type, g.pan * 0.7, bright);
+    else note(G, G.grainBus, VOICE.grains, st, f, Math.max(sl, 0.4), sv, g.pan * 0.7);
   }
 }
 
@@ -814,6 +918,11 @@ const $ = id => document.getElementById(id);
 const systems = {};
 const S = { mol: 'n2', noise: 2, seed: 4821, loop: true, layers: { grains: true, chord: true, arp: true, ref: true } };
 const LAYERS = [['lay-grains', 'grains'], ['lay-chord', 'chord'], ['lay-arp', 'arp'], ['lay-ref', 'ref']];
+const VOICE_MENUS = [['voice-chord', 'chord'], ['voice-grains', 'grains'], ['voice-arp', 'arp'], ['voice-ref', 'ref']];
+for (const [id] of VOICE_MENUS) for (const key in VOICE_NAMES) {
+  const o = document.createElement('option'); o.value = key; o.textContent = VOICE_NAMES[key];
+  document.getElementById(id).appendChild(o);
+}
 let sys = null, run = null;
 let NS = STEPS;               // steps in the current run
 let loaded = null;            // a run read from a file, when one is in use
@@ -1182,6 +1291,7 @@ function frame() {
 /* Controls and captions that depend on the tuning. */
 function tuningNotes() {
   $('tuning').value = TUNE.mode; $('root').value = String(TUNE.root); $('root').disabled = isRaw();
+  for (const [id, key] of VOICE_MENUS) $(id).value = VOICE[key];
   $('bpm').value = TUNE.bpm; $('bpm-out').textContent = TUNE.bpm + ' BPM';
   $('note-timbre-box').hidden = isRaw();
   $('note-ref').textContent = isRaw()
@@ -1240,6 +1350,7 @@ function start(saved) {
     if (typeof saved.noise === 'number') S.noise = Math.max(0, Math.min(10, saved.noise));
     if (typeof saved.seed === 'number') S.seed = saved.seed;
     if (typeof saved.loop === 'boolean') S.loop = saved.loop;
+    if (saved.voice) for (const k of ['chord', 'grains', 'arp', 'ref']) if (VOICE_NAMES[saved.voice[k]]) VOICE[k] = saved.voice[k];
     if (saved.tune) {
       if (saved.tune.mode === 'raw' || SCALES[saved.tune.mode]) TUNE.mode = saved.tune.mode;
       if (ROOTS[saved.tune.root]) TUNE.root = +saved.tune.root;
@@ -1287,6 +1398,11 @@ function retune() {
   else if (A.holding) { stop(); }
 }
 $('tuning').addEventListener('change', () => { TUNE.mode = $('tuning').value; retune(); });
+for (const [id, key] of VOICE_MENUS) $(id).addEventListener('change', () => {
+  VOICE[key] = VOICE_NAMES[$(id).value] ? $(id).value : 'default';
+  if (A.playing) play(pos >= NS ? loopStart() : pos);          // the new instrument takes over at once
+  else if (A.holding) stop();
+});
 $('root').addEventListener('change', () => { TUNE.root = +$('root').value; retune(); });
 $('bpm').addEventListener('input', () => { $('bpm-out').textContent = $('bpm').value + ' BPM'; });
 $('bpm').addEventListener('change', () => {
@@ -1359,7 +1475,7 @@ if (standalone && (window.OfflineAudioContext || window.webkitOfflineAudioContex
 }
 
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ mol: S.mol, noise: S.noise, seed: S.seed, loop: S.loop, layers: S.layers, tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm } }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ mol: S.mol, noise: S.noise, seed: S.seed, loop: S.loop, layers: S.layers, tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm }, voice: { chord: VOICE.chord, grains: VOICE.grains, arp: VOICE.arp, ref: VOICE.ref } }));
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 </script>
 <script>
