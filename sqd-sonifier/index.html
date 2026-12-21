@@ -100,11 +100,28 @@ button{font:inherit;color:inherit}
   <button class="primary" id="play" type="button">Play the run</button>
   <button id="rerun" type="button">New run</button>
   <button class="tog" id="loop" type="button" aria-pressed="true">Loop</button>
+  <button class="wide" id="keep" type="button">Save this run</button>
   <button class="wide" id="load" type="button">Load a run from the Qiskit script</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
-  <button class="wide" id="save" type="button" hidden>Save this run as a WAV file</button>
+  <button class="wide" id="save" type="button" hidden>Export this run as a WAV file</button>
 </div>
 <p class="hint" id="hint">Press Play. With Loop on, the music goes round again from where the energy levels start to move. Drag across the plot at any time to scrub; it carries on from where you let go.</p>
+
+<style>
+.saved{display:flex;flex-direction:column;gap:8px}
+.saved[hidden]{display:none}
+.saved ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line)}
+.saved li{display:grid;grid-template-columns:1fr auto;background:var(--bg)}
+.saved li[aria-current="true"]{box-shadow:inset 3px 0 0 var(--accent);background:var(--layer)}
+.saved button{border:0;background:none;cursor:pointer;text-align:left;padding:10px 12px;min-height:52px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
+.saved button b{font-weight:500;font-size:15px}
+.saved button span{font-size:12px;color:var(--text-3)}
+.saved .rm{color:var(--text-3);font-size:13px;padding:0 14px}
+</style>
+<section class="saved" id="saved" hidden aria-label="Saved runs">
+  <h2>Saved runs</h2>
+  <ul id="saved-list"></ul>
+</section>
 
 <style>
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
@@ -1025,9 +1042,10 @@ function mediaChannel(on) {
 
 function audioStatus() {
   if (!A.ctx) return;
-  $('hint').textContent = A.ctx.state === 'running'
-    ? 'Sound engine running. If you hear nothing, raise the volume with the side buttons while it plays.'
-    : 'This viewer is still holding the sound engine (' + A.ctx.state + '). Tap Play once more.';
+  if (A.ctx.state !== 'running') { $('hint').textContent = 'This viewer is still holding the sound engine (' + A.ctx.state + '). Tap Play once more.'; return; }
+  if (A.statusShown) return;                 // say it once, then leave the line to other messages
+  A.statusShown = true;
+  $('hint').textContent = 'Sound engine running. If you hear nothing, raise the volume with the side buttons while it plays.';
 }
 
 function silenceVoices(now) {
@@ -1288,6 +1306,83 @@ function frame() {
 }
 
 /* ----- controls ----- */
+/* ----- saved runs: a run is fully described by its settings, so that is all that is kept ----- */
+const SAVE_KEY = 'sqd-sonifier.saved.v1';
+let savedRuns = [];
+
+function validSaved(r) {
+  return r && typeof r === 'object' && MOLS.some(m => m.key === r.mol)
+    && typeof r.seed === 'number' && isFinite(r.seed) && typeof r.noise === 'number' && r.noise >= 0 && r.noise <= 10
+    && r.tune && (r.tune.mode === 'raw' || !!SCALES[r.tune.mode]) && !!ROOTS[r.tune.root] && r.tune.bpm >= 60 && r.tune.bpm <= 140
+    && r.voice && ['chord', 'grains', 'arp', 'ref'].every(k => !!VOICE_NAMES[r.voice[k]])
+    && r.layers && ['grains', 'chord', 'arp', 'ref'].every(k => typeof r.layers[k] === 'boolean') && typeof r.loop === 'boolean';
+}
+function readSaved() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
+    return Array.isArray(list) ? list.filter(validSaved).slice(0, 40) : [];
+  } catch (e) { return []; }
+}
+function writeSaved() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(savedRuns)); return localStorage.getItem(SAVE_KEY) !== null; } catch (e) { return false; }
+}
+function currentRun() {
+  return {
+    mol: S.mol, seed: S.seed, noise: S.noise, loop: S.loop,
+    tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm },
+    voice: { chord: VOICE.chord, grains: VOICE.grains, arp: VOICE.arp, ref: VOICE.ref },
+    layers: { grains: S.layers.grains, chord: S.layers.chord, arp: S.layers.arp, ref: S.layers.ref }
+  };
+}
+const runKey = r => [r.mol, r.seed, r.noise, r.tune.mode, r.tune.root, r.tune.bpm, r.voice.chord, r.voice.grains, r.voice.arp, r.voice.ref,
+  +r.layers.grains, +r.layers.chord, +r.layers.arp, +r.layers.ref, +r.loop].join('|');
+
+function describeSaved(r) {
+  const mol = MOLS.find(m => m.key === r.mol);
+  const tuning = r.tune.mode === 'raw' ? 'Raw physics' : SCALES[r.tune.mode].name.replace(/^the /, '') + ' on ' + ROOTS[r.tune.root];
+  const voices = [['chord', 'spectrum'], ['grains', 'shots'], ['arp', 'arpeggio'], ['ref', 'reference']]
+    .filter(([k]) => r.voice[k] !== 'default').map(([k, label]) => VOICE_NAMES[r.voice[k]].toLowerCase() + ' ' + label);
+  return {
+    name: mol.label + ', run ' + r.seed,
+    detail: tuning.charAt(0).toUpperCase() + tuning.slice(1) + ' · ' + r.tune.bpm + ' BPM · noise ' + (+r.noise).toFixed(1) + '%' + (voices.length ? ' · ' + voices.join(', ') : '')
+  };
+}
+
+function renderSaved() {
+  const host = $('saved-list'), now = loaded ? '' : runKey(currentRun());
+  host.textContent = '';
+  for (const r of savedRuns) {
+    const d = describeSaved(r), li = document.createElement('li');
+    if (runKey(r) === now) li.setAttribute('aria-current', 'true');
+    const go = document.createElement('button'); go.type = 'button';
+    const b = document.createElement('b'); b.textContent = d.name;
+    const s = document.createElement('span'); s.textContent = d.detail;
+    go.append(b, s);
+    go.addEventListener('click', () => openSaved(r));
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = 'Remove';
+    rm.setAttribute('aria-label', 'Remove ' + d.name);
+    rm.addEventListener('click', () => {
+      savedRuns = savedRuns.filter(x => x !== r); writeSaved(); renderSaved();
+      $('hint').textContent = 'Removed ' + d.name + ' from your saved runs.';
+    });
+    li.append(go, rm); host.appendChild(li);
+  }
+  $('saved').hidden = savedRuns.length === 0;
+  $('keep').disabled = !!loaded;
+}
+
+function openSaved(r) {
+  loaded = null;
+  S.mol = r.mol; S.seed = r.seed; S.noise = r.noise; S.loop = r.loop;
+  TUNE.mode = r.tune.mode; TUNE.root = r.tune.root; TUNE.bpm = r.tune.bpm;
+  for (const k of ['chord', 'grains', 'arp', 'ref']) { VOICE[k] = r.voice[k]; S.layers[k] = r.layers[k]; }
+  if (A.playing || A.holding) stop();
+  refresh(false);
+  if (A.G) { applyLayers(A.G, S.layers, A.ctx.currentTime); A.G.delay.delayTime.setTargetAtTime(0.75 * 60 / TUNE.bpm, A.ctx.currentTime, 0.05); }
+  play(0);
+  $('hint').textContent = 'Playing ' + describeSaved(r).name + ' from your saved runs.';
+}
+
 /* Controls and captions that depend on the tuning. */
 function tuningNotes() {
   $('tuning').value = TUNE.mode; $('root').value = String(TUNE.root); $('root').disabled = isRaw();
@@ -1338,6 +1433,7 @@ function refresh(restart) {
     : sys.mol.formula + ' · ' + (2 * sys.mol.nelec[0]) + ' electrons in ' + sys.mol.norb + ' orbitals · ' + (2 * sys.mol.norb) + ' qubits';
   tuningNotes();
   $('loop').setAttribute('aria-pressed', S.loop ? 'true' : 'false');
+  renderSaved();
   $('noise').value = S.noise;
   $('noise-out').textContent = (+S.noise).toFixed(1) + '%';
   for (const [id, key] of LAYERS) $(id).setAttribute('aria-pressed', S.layers[key] ? 'true' : 'false');
@@ -1358,6 +1454,7 @@ function start(saved) {
     }
     if (saved.layers) for (const k of ['grains', 'chord', 'arp', 'ref']) if (typeof saved.layers[k] === 'boolean') S.layers[k] = saved.layers[k];
   }
+  savedRuns = readSaved();
   const sel = $('molecule');
   const groups = {};
   for (const m of MOLS) {
@@ -1379,9 +1476,21 @@ $('play').addEventListener('click', () => {
   if (A.playing) stop();                       // pause: the playhead stays where it is
   else play(pos >= NS ? 0 : pos);              // from the playhead, or from the top after the end
 });
+$('keep').addEventListener('click', () => {
+  if (loaded) return;
+  const r = currentRun(), d = describeSaved(r);
+  if (savedRuns.some(x => runKey(x) === runKey(r))) { $('hint').textContent = d.name + ' is already in your saved runs with these settings.'; return; }
+  savedRuns.unshift(r);
+  if (savedRuns.length > 40) savedRuns.length = 40;
+  const kept = writeSaved();
+  renderSaved();
+  $('hint').textContent = kept ? 'Saved ' + d.name + '. It is kept on this device, in this browser.'
+    : 'Saved ' + d.name + ' for now, but this browser will not keep it once the page is closed.';
+});
 $('loop').addEventListener('click', () => {
   S.loop = !S.loop;
   $('loop').setAttribute('aria-pressed', S.loop ? 'true' : 'false');
+  renderSaved();
   if (A.playing) play(pos >= NS ? (S.loop ? loopStart() : NS - 1) : pos);      // re-anchor the count
 });
 $('rerun').addEventListener('click', () => {
@@ -1392,6 +1501,7 @@ $('rerun').addEventListener('click', () => {
 });
 function retune() {
   layout();
+  renderSaved();
   $('root').disabled = isRaw();
   tuningNotes();
   if (A.playing) play(pos >= NS ? 0 : pos);
@@ -1400,6 +1510,7 @@ function retune() {
 $('tuning').addEventListener('change', () => { TUNE.mode = $('tuning').value; retune(); });
 for (const [id, key] of VOICE_MENUS) $(id).addEventListener('change', () => {
   VOICE[key] = VOICE_NAMES[$(id).value] ? $(id).value : 'default';
+  renderSaved();
   if (A.playing) play(pos >= NS ? loopStart() : pos);          // the new instrument takes over at once
   else if (A.holding) stop();
 });
@@ -1417,6 +1528,7 @@ for (const [id, key] of LAYERS) {
     S.layers[key] = !S.layers[key];
     $(id).setAttribute('aria-pressed', S.layers[key] ? 'true' : 'false');
     if (A.G) applyLayers(A.G, S.layers, A.ctx.currentTime);
+    renderSaved();
   });
 }
 
@@ -1466,7 +1578,7 @@ if (standalone && (window.OfflineAudioContext || window.webkitOfflineAudioContex
       a.href = url; a.download = loaded ? 'sqd-loaded-run.wav' : 'sqd-' + S.mol + '-run-' + S.seed + '.wav';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      btn.textContent = 'Saved. Save again';
+      btn.textContent = 'Exported. Export again';
     } catch (e) {
       btn.textContent = 'Could not render the file in this browser';
     }
