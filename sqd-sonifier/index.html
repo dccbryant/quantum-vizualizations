@@ -84,6 +84,12 @@ button{font:inherit;color:inherit}
 .transport button{min-height:52px;border:1px solid var(--line);background:var(--bg);font-size:16px;font-weight:500;cursor:pointer;padding:0 16px;text-align:left}
 .transport .primary{background:var(--action);border-color:var(--action);color:#fff}
 .transport .wide{grid-column:1 / -1}
+.export{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1.7fr;gap:8px;align-items:end}
+.export[hidden]{display:none}
+.export>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.export label{font-size:12px;color:var(--text-3)}
+.export .hint{grid-column:1 / -1}
+.export select{appearance:none;-webkit-appearance:none;width:100%;min-height:52px;padding:0 36px 0 12px;font:inherit;font-size:16px;color:var(--text);background:var(--layer) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23c6c6c6' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:0;border-bottom:1px solid var(--text-3);border-radius:0;cursor:pointer}
 .hint{font-size:12px;color:var(--text-3)}
 </style>
 <section class="plot" aria-label="Convergence">
@@ -103,7 +109,12 @@ button{font:inherit;color:inherit}
   <button class="wide" id="keep" type="button">Save this run</button>
   <button class="wide" id="load" type="button">Load a run from the Qiskit script</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
-  <button class="wide" id="save" type="button" hidden>Export this run as a WAV file</button>
+  <div class="export" id="export" hidden>
+    <div><label for="loops">Loops to export</label>
+      <select id="loops"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></div>
+    <button id="save" type="button">Export WAV</button>
+    <p class="hint" id="export-note"></p>
+  </div>
 </div>
 <p class="hint" id="hint">Press Play. With Loop on, the music goes round again from where the energy levels start to move. Drag across the plot at any time to scrub; it carries on from where you let go.</p>
 
@@ -149,7 +160,9 @@ button{font:inherit;color:inherit}
 .pair{display:grid;grid-template-columns:1.6fr 1fr;gap:8px}
 .pair>div,.voices>div{display:flex;flex-direction:column;gap:4px;min-width:0}
 .pair label,.voices label{font-size:12px;color:var(--text-3)}
-.voices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.voices{display:grid;grid-template-columns:1fr 1fr;gap:14px 8px}
+.voices label.lvl{display:flex;justify-content:space-between;margin-top:4px}
+.voices input[type=range]{height:28px}
 @media (min-width:620px){.voices{grid-template-columns:repeat(4,1fr)}}
 .ctl select{appearance:none;-webkit-appearance:none;width:100%;min-height:48px;padding:0 36px 0 12px;font:inherit;font-size:16px;color:var(--text);background:var(--layer) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23c6c6c6' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:0;border-bottom:1px solid var(--text-3);border-radius:0;cursor:pointer}
 .ctl select:disabled{opacity:.4;cursor:default}
@@ -185,13 +198,21 @@ button{font:inherit;color:inherit}
     <button type="button" id="lay-arp" aria-pressed="true">Arpeggio</button>
     <button type="button" id="lay-ref" aria-pressed="true">Reference</button>
   </div>
-  <div class="voices" role="group" aria-label="Voices">
-    <div><label for="voice-chord">Spectrum voice</label><select id="voice-chord"></select></div>
-    <div><label for="voice-grains">Shots voice</label><select id="voice-grains"></select></div>
-    <div><label for="voice-arp">Arpeggio voice</label><select id="voice-arp"></select></div>
-    <div><label for="voice-ref">Reference voice</label><select id="voice-ref"></select></div>
+  <div class="voices" role="group" aria-label="Voices and levels">
+    <div><label for="voice-chord">Spectrum voice</label><select id="voice-chord"></select>
+      <label class="lvl" for="mix-chord"><span>Level</span><span class="num" id="mix-chord-out">100%</span></label>
+      <input type="range" id="mix-chord" min="0" max="150" step="5" value="100" aria-label="Spectrum level"></div>
+    <div><label for="voice-grains">Shots voice</label><select id="voice-grains"></select>
+      <label class="lvl" for="mix-grains"><span>Level</span><span class="num" id="mix-grains-out">100%</span></label>
+      <input type="range" id="mix-grains" min="0" max="150" step="5" value="100" aria-label="Shots level"></div>
+    <div><label for="voice-arp">Arpeggio voice</label><select id="voice-arp"></select>
+      <label class="lvl" for="mix-arp"><span>Level</span><span class="num" id="mix-arp-out">100%</span></label>
+      <input type="range" id="mix-arp" min="0" max="150" step="5" value="100" aria-label="Arpeggio level"></div>
+    <div><label for="voice-ref">Reference voice</label><select id="voice-ref"></select>
+      <label class="lvl" for="mix-ref"><span>Level</span><span class="num" id="mix-ref-out">100%</span></label>
+      <input type="range" id="mix-ref" min="0" max="150" step="5" value="100" aria-label="Reference level"></div>
   </div>
-  <p class="hint">Voices change the instrument only. Pitch and timing still come from the calculation.</p>
+  <p class="hint">Voices change the instrument and levels change the balance. Pitch and timing still come from the calculation.</p>
 </section>
 
 <style>
@@ -726,7 +747,7 @@ function tone(G, bus, when, f, dur, vel, type, pan, bright) {
 
 /* Which instrument plays each layer. 'default' is the original sound of that layer. */
 const VOICE = { chord: 'default', grains: 'default', arp: 'default', ref: 'default' };
-const VOICE_NAMES = { default: 'Original', epiano: 'Electric piano', bell: 'Bell', organ: 'Organ' };
+const VOICE_NAMES = { default: 'Original', epiano: 'Electric piano', strings: 'Swelling strings', bell: 'Bell', organ: 'Organ' };
 
 /* Electric piano: a sine carrier bent by a second sine at the same pitch, the bend
    dying away as the note rings, plus a bright tine that is gone almost at once. */
@@ -786,11 +807,46 @@ function organ(G, bus, when, f, dur, vel, pan) {
   panned(ctx, g, pan, bus);
 }
 
+/* Swelling strings: a small section of detuned sawtooths behind a soft low-pass filter.
+   The note fades in slowly, the filter opens as it swells, and it fades away as slowly.
+   Long notes get three players and a late, gentle vibrato; short ones get two and none. */
+function strings(G, bus, when, f, dur, vel, pan) {
+  const ctx = G.ctx, d = Math.max(1.4, dur), full = d >= 2.2;
+  const rise = Math.min(1.6, d * 0.42), fall = Math.min(1.8, d * 0.4);
+  const fl = ctx.createBiquadFilter(), g = ctx.createGain();
+  fl.type = 'lowpass'; fl.Q.value = 0.7;
+  const dark = Math.min(5000, Math.max(320, f * 1.3)), open = Math.min(6500, Math.max(700, f * 3.2));
+  fl.frequency.setValueAtTime(dark, when);
+  fl.frequency.linearRampToValueAtTime(open, when + rise);
+  fl.frequency.setValueAtTime(open, when + d - fall);
+  fl.frequency.linearRampToValueAtTime(dark, when + d);
+  const peak = Math.max(0.0002, vel * (full ? 0.38 : 0.32) * Math.pow(Math.min(1, 600 / f), 0.45));
+  g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(peak, when + rise);
+  g.gain.setValueAtTime(peak, when + d - fall);
+  g.gain.linearRampToValueAtTime(0, when + d);
+  let vib = null, vg = null;
+  if (full) {
+    vib = ctx.createOscillator(); vg = ctx.createGain();
+    vib.frequency.value = 4.6;
+    vg.gain.setValueAtTime(0, when);
+    vg.gain.linearRampToValueAtTime(f * 0.0035, when + rise * 1.1);      // about six cents, arriving late
+    vib.connect(vg); vib.start(when); vib.stop(when + d + 0.05);
+  }
+  for (const cents of (full ? [-9, 0, 8] : [-7, 6])) {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, when); o.detune.setValueAtTime(cents, when);
+    if (vg) vg.connect(o.frequency);
+    o.connect(fl); o.start(when); o.stop(when + d + 0.05);
+  }
+  fl.connect(g); panned(ctx, g, pan, bus);
+}
+
 function note(G, bus, inst, when, f, dur, vel, pan) {
-  (inst === 'bell' ? bell : inst === 'organ' ? organ : epiano)(G, bus, when, f, dur, vel, pan);
+  (inst === 'bell' ? bell : inst === 'organ' ? organ : inst === 'strings' ? strings : epiano)(G, bus, when, f, dur, vel, pan);
 }
 /* How long a struck note lasts when it stands in for a sustained tone. */
-const heldFor = (inst, span) => inst === 'organ' ? span * 1.02 : Math.max(span * 2, 2.2);
+const heldFor = (inst, span) => inst === 'organ' ? span * 1.02 : inst === 'strings' ? Math.max(span * 2.6, 3.2) : Math.max(span * 2, 2.2);
 
 function hiss(G, when, pan, loud, dur) {
   const ctx = G.ctx, src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -886,29 +942,78 @@ function scheduleStep(G, sys, step, when, opt) {
   }
 }
 
+/* The mixer: a level for each layer, in percent. 100 is the level the layer was designed at.
+   The taper is squared, so half way down the fader is about a quarter of the level. */
+const MIX = { grains: 100, chord: 100, arp: 100, ref: 100 };
+const mixGain = k => Math.pow(Math.max(0, Math.min(150, MIX[k])) / 100, 2);
+
 function applyLayers(G, layers, when) {
-  G.grainBus.gain.setTargetAtTime(layers.grains ? 1 : 0, when, 0.03);
-  G.chordBus.gain.setTargetAtTime(layers.chord ? 1 : 0, when, 0.03);
-  G.arpBus.gain.setTargetAtTime(layers.arp ? 1 : 0, when, 0.03);
-  G.refBus.gain.setTargetAtTime(layers.ref ? 1 : 0, when, 0.03);
+  G.grainBus.gain.setTargetAtTime(layers.grains ? mixGain('grains') : 0, when, 0.03);
+  G.chordBus.gain.setTargetAtTime(layers.chord ? mixGain('chord') : 0, when, 0.03);
+  G.arpBus.gain.setTargetAtTime(layers.arp ? mixGain('arp') : 0, when, 0.03);
+  G.refBus.gain.setTargetAtTime(layers.ref ? mixGain('ref') : 0, when, 0.03);
 }
 
 /* The whole run as an audio buffer, for saving and for checking. */
-async function renderRun(sys, run, layers) {
+/* The order of steps in an export: the run once, then one more pass from the loop point for
+   each extra loop, resting on the settled chord between passes exactly as live playback does. */
+function exportSequence(n, opts) {
+  const seq = [];
+  for (let t = 0; t < n; t++) seq.push(t);
+  const loops = Math.max(1, opts && opts.loops || 1), ls = Math.max(0, Math.min(n - 1, opts && opts.loopStart || 0)), hold = opts && opts.hold || 0;
+  for (let k = 1; k < loops; k++) {
+    if (k > 1) for (let h = 0; h < hold; h++) seq.push(n - 1);
+    for (let t = ls; t < n; t++) seq.push(t);
+  }
+  return seq;
+}
+const EXPORT_LEAD = 0.3, EXPORT_TAIL = 6;
+const exportSeconds = (n, opts) => EXPORT_LEAD + exportSequence(n, opts).length * stepDur() + EXPORT_TAIL;
+
+/* The run as an audio buffer, for saving and for checking. */
+async function renderRun(sys, run, layers, opts) {
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const sr = 44100, lead = 0.3, tail = 6;
-  const n = run.steps.length, sd = stepDur();
-  const dur = lead + n * sd + tail;
+  const sr = 44100, sd = stepDur();
+  const seq = exportSequence(run.steps.length, opts);
+  const dur = EXPORT_LEAD + seq.length * sd + EXPORT_TAIL;
   const ctx = new OAC(2, Math.ceil(sr * dur), sr);
   const G = buildGraph(ctx);
-  G.grainBus.gain.value = layers.grains ? 1 : 0;
-  G.chordBus.gain.value = layers.chord ? 1 : 0;
-  G.arpBus.gain.value = layers.arp ? 1 : 0;
-  G.refBus.gain.value = layers.ref ? 1 : 0;
+  G.grainBus.gain.value = layers.grains ? mixGain('grains') : 0;
+  G.chordBus.gain.value = layers.chord ? mixGain('chord') : 0;
+  G.arpBus.gain.value = layers.arp ? mixGain('arp') : 0;
+  G.refBus.gain.value = layers.ref ? mixGain('ref') : 0;
   G.out.gain.setValueAtTime(OUT_LEVEL, 0);
-  for (let t = 0; t < n; t++) scheduleStep(G, sys, run.steps[t], lead + t * sd);
+  for (let i = 0; i < seq.length; i++) scheduleStep(G, sys, run.steps[seq[i]], EXPORT_LEAD + i * sd);
   G.out.gain.setTargetAtTime(0, dur - 2.4, 0.45);
   return ctx.startRendering();
+}
+
+/* A zip holding one file, stored without compression. Used where only certain file types may be saved. */
+function zipStore(name, bytes) {
+  const u8 = new Uint8Array(bytes), nm = new TextEncoder().encode(name), n = u8.length;
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[i] = c >>> 0; }
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < n; i++) crc = table[(crc ^ u8[i]) & 255] ^ (crc >>> 8);
+  crc = (crc ^ 0xFFFFFFFF) >>> 0;
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const local = new DataView(new ArrayBuffer(30 + nm.length));
+  local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true); local.setUint16(8, 0, true);
+  local.setUint16(10, time, true); local.setUint16(12, date, true); local.setUint32(14, crc, true);
+  local.setUint32(18, n, true); local.setUint32(22, n, true); local.setUint16(26, nm.length, true); local.setUint16(28, 0, true);
+  new Uint8Array(local.buffer).set(nm, 30);
+  const central = new DataView(new ArrayBuffer(46 + nm.length));
+  central.setUint32(0, 0x02014b50, true); central.setUint16(4, 20, true); central.setUint16(6, 20, true); central.setUint16(8, 0x0800, true);
+  central.setUint16(10, 0, true); central.setUint16(12, time, true); central.setUint16(14, date, true); central.setUint32(16, crc, true);
+  central.setUint32(20, n, true); central.setUint32(24, n, true); central.setUint16(28, nm.length, true);
+  central.setUint32(42, 0, true);                                   // the file starts at the top of the archive
+  new Uint8Array(central.buffer).set(nm, 46);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, 1, true); end.setUint16(10, 1, true);
+  end.setUint32(12, 46 + nm.length, true); end.setUint32(16, 30 + nm.length + n, true);
+  return new Blob([local.buffer, u8, central.buffer, end.buffer], { type: 'application/zip' });
 }
 
 function wavFromBuffer(buf) {
@@ -936,6 +1041,7 @@ const systems = {};
 const S = { mol: 'n2', noise: 2, seed: 4821, loop: true, layers: { grains: true, chord: true, arp: true, ref: true } };
 const LAYERS = [['lay-grains', 'grains'], ['lay-chord', 'chord'], ['lay-arp', 'arp'], ['lay-ref', 'ref']];
 const VOICE_MENUS = [['voice-chord', 'chord'], ['voice-grains', 'grains'], ['voice-arp', 'arp'], ['voice-ref', 'ref']];
+const FADERS = [['mix-chord', 'chord'], ['mix-grains', 'grains'], ['mix-arp', 'arp'], ['mix-ref', 'ref']];
 for (const [id] of VOICE_MENUS) for (const key in VOICE_NAMES) {
   const o = document.createElement('option'); o.value = key; o.textContent = VOICE_NAMES[key];
   document.getElementById(id).appendChild(o);
@@ -1326,25 +1432,30 @@ function readSaved() {
 function writeSaved() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(savedRuns)); return localStorage.getItem(SAVE_KEY) !== null; } catch (e) { return false; }
 }
+const mixOf = (r, k) => r.mix && typeof r.mix[k] === 'number' && isFinite(r.mix[k]) ? Math.max(0, Math.min(150, Math.round(r.mix[k]))) : 100;
 function currentRun() {
   return {
     mol: S.mol, seed: S.seed, noise: S.noise, loop: S.loop,
     tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm },
     voice: { chord: VOICE.chord, grains: VOICE.grains, arp: VOICE.arp, ref: VOICE.ref },
-    layers: { grains: S.layers.grains, chord: S.layers.chord, arp: S.layers.arp, ref: S.layers.ref }
+    layers: { grains: S.layers.grains, chord: S.layers.chord, arp: S.layers.arp, ref: S.layers.ref },
+    mix: { grains: MIX.grains, chord: MIX.chord, arp: MIX.arp, ref: MIX.ref }
   };
 }
 const runKey = r => [r.mol, r.seed, r.noise, r.tune.mode, r.tune.root, r.tune.bpm, r.voice.chord, r.voice.grains, r.voice.arp, r.voice.ref,
-  +r.layers.grains, +r.layers.chord, +r.layers.arp, +r.layers.ref, +r.loop].join('|');
+  +r.layers.grains, +r.layers.chord, +r.layers.arp, +r.layers.ref, +r.loop,
+  mixOf(r, 'grains'), mixOf(r, 'chord'), mixOf(r, 'arp'), mixOf(r, 'ref')].join('|');
 
 function describeSaved(r) {
   const mol = MOLS.find(m => m.key === r.mol);
   const tuning = r.tune.mode === 'raw' ? 'Raw physics' : SCALES[r.tune.mode].name.replace(/^the /, '') + ' on ' + ROOTS[r.tune.root];
   const voices = [['chord', 'spectrum'], ['grains', 'shots'], ['arp', 'arpeggio'], ['ref', 'reference']]
     .filter(([k]) => r.voice[k] !== 'default').map(([k, label]) => VOICE_NAMES[r.voice[k]].toLowerCase() + ' ' + label);
+  const levels = [['chord', 'spectrum'], ['grains', 'shots'], ['arp', 'arpeggio'], ['ref', 'reference']]
+    .filter(([k]) => mixOf(r, k) !== 100).map(([k, label]) => label + ' ' + mixOf(r, k) + '%');
   return {
     name: mol.label + ', run ' + r.seed,
-    detail: tuning.charAt(0).toUpperCase() + tuning.slice(1) + ' · ' + r.tune.bpm + ' BPM · noise ' + (+r.noise).toFixed(1) + '%' + (voices.length ? ' · ' + voices.join(', ') : '')
+    detail: tuning.charAt(0).toUpperCase() + tuning.slice(1) + ' · ' + r.tune.bpm + ' BPM · noise ' + (+r.noise).toFixed(1) + '%' + (voices.length ? ' · ' + voices.join(', ') : '') + (levels.length ? ' · ' + levels.join(', ') : '')
   };
 }
 
@@ -1369,13 +1480,14 @@ function renderSaved() {
   }
   $('saved').hidden = savedRuns.length === 0;
   $('keep').disabled = !!loaded;
+  exportIdle();
 }
 
 function openSaved(r) {
   loaded = null;
   S.mol = r.mol; S.seed = r.seed; S.noise = r.noise; S.loop = r.loop;
   TUNE.mode = r.tune.mode; TUNE.root = r.tune.root; TUNE.bpm = r.tune.bpm;
-  for (const k of ['chord', 'grains', 'arp', 'ref']) { VOICE[k] = r.voice[k]; S.layers[k] = r.layers[k]; }
+  for (const k of ['chord', 'grains', 'arp', 'ref']) { VOICE[k] = r.voice[k]; S.layers[k] = r.layers[k]; MIX[k] = mixOf(r, k); }
   if (A.playing || A.holding) stop();
   refresh(false);
   if (A.G) { applyLayers(A.G, S.layers, A.ctx.currentTime); A.G.delay.delayTime.setTargetAtTime(0.75 * 60 / TUNE.bpm, A.ctx.currentTime, 0.05); }
@@ -1387,6 +1499,7 @@ function openSaved(r) {
 function tuningNotes() {
   $('tuning').value = TUNE.mode; $('root').value = String(TUNE.root); $('root').disabled = isRaw();
   for (const [id, key] of VOICE_MENUS) $(id).value = VOICE[key];
+  for (const [id, key] of FADERS) { $(id).value = MIX[key]; $(id + '-out').textContent = MIX[key] + '%'; }
   $('bpm').value = TUNE.bpm; $('bpm-out').textContent = TUNE.bpm + ' BPM';
   $('note-timbre-box').hidden = isRaw();
   $('note-ref').textContent = isRaw()
@@ -1447,6 +1560,7 @@ function start(saved) {
     if (typeof saved.seed === 'number') S.seed = saved.seed;
     if (typeof saved.loop === 'boolean') S.loop = saved.loop;
     if (saved.voice) for (const k of ['chord', 'grains', 'arp', 'ref']) if (VOICE_NAMES[saved.voice[k]]) VOICE[k] = saved.voice[k];
+    if (saved.mix) for (const k of ['chord', 'grains', 'arp', 'ref']) MIX[k] = mixOf(saved, k);
     if (saved.tune) {
       if (saved.tune.mode === 'raw' || SCALES[saved.tune.mode]) TUNE.mode = saved.tune.mode;
       if (ROOTS[saved.tune.root]) TUNE.root = +saved.tune.root;
@@ -1508,6 +1622,14 @@ function retune() {
   else if (A.holding) { stop(); }
 }
 $('tuning').addEventListener('change', () => { TUNE.mode = $('tuning').value; retune(); });
+for (const [id, key] of FADERS) {
+  $(id).addEventListener('input', () => {                      // follows the finger, no restart needed
+    MIX[key] = Math.max(0, Math.min(150, +$(id).value || 0));
+    $(id + '-out').textContent = MIX[key] + '%';
+    if (A.G) applyLayers(A.G, S.layers, A.ctx.currentTime);
+  });
+  $(id).addEventListener('change', () => { renderSaved(); });
+}
 for (const [id, key] of VOICE_MENUS) $(id).addEventListener('change', () => {
   VOICE[key] = VOICE_NAMES[$(id).value] ? $(id).value : 'default';
   renderSaved();
@@ -1563,31 +1685,105 @@ cv.addEventListener('lostpointercapture', endDrag);
 window.addEventListener('resize', () => { if (run) layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && (A.playing || A.holding)) { stop(); A.holding = false; } });
 
-/* Saving works when this file is opened on its own in a browser. */
+/* ----- export: render the run to a WAV, then hand it over in whatever way this view allows ----- */
+const X = { mode: null, claude: null, ready: null, busy: false };
+const MAX_EXPORT_SECONDS = 300;
+const clock = s => { const m = Math.floor(s / 60), r = Math.round(s - m * 60); return (m ? m + ' min ' : '') + (m && r < 10 ? '0' : '') + r + ' s'; };
+const exportOpts = () => ({ loops: Math.max(1, Math.min(8, +$('loops').value || 1)), loopStart: loopStart(), hold: LOOP_HOLD });
+
+function exportIdle() {
+  if (X.busy) return;
+  X.ready = null;
+  if (!X.mode) {                // inside Claude, before or without leave to save files
+    $('save').textContent = 'Export WAV'; $('save').disabled = true;
+    $('export-note').textContent = X.blocked
+      ? 'This view of Claude does not let a page save files, so export is switched off here. Open the sonifier at its web address in Safari, or on a computer, to export.'
+      : 'Checking whether this view of Claude allows saving files…';
+    return;
+  }
+  const secs = exportSeconds(NS, exportOpts()), mb = (44 + Math.ceil(secs * 44100) * 4) / 1048576;
+  const tooLong = secs > MAX_EXPORT_SECONDS;
+  $('save').textContent = 'Export WAV'; $('save').disabled = tooLong;
+  $('export-note').textContent = tooLong
+    ? 'That would be ' + clock(secs) + ', too long to render in a browser. Choose fewer loops or a faster tempo.'
+    : '1 is the run played once. Each extra loop adds a pass from the loop point. This export: ' + clock(secs) + ', about ' + Math.max(1, Math.round(mb)) + ' MB'
+      + (X.mode === 'claude' ? ', saved as a zip with the WAV inside.' : '.');
+}
+
+async function exportDeliver() {
+  const r = X.ready, btn = $('save'), note = $('export-note');
+  try {
+    if (X.mode === 'claude') {
+      await X.claude.save({ filename: r.name.replace(/\.wav$/, '') + '.zip', data: zipStore(r.name, r.wav) });
+      note.textContent = 'Saved. Open the zip to find ' + r.name + '.';
+    } else if (X.mode === 'share') {
+      await navigator.share({ files: [new File([r.wav], r.name, { type: 'audio/wav' })], title: r.name });
+      note.textContent = 'Handed to the share sheet. Choose Save to Files to keep ' + r.name + '.';
+    } else {
+      const url = URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = r.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 8000);
+      note.textContent = 'Saved ' + r.name + ' to your downloads.';
+    }
+    btn.textContent = 'Save it again';
+  } catch (e) {
+    const code = e && (e.code || e.name);
+    if (code === 'declined' || code === 'AbortError') note.textContent = 'Not saved. The file is still ready: tap the button to try again.';
+    else if (code === 'rate_limited') note.textContent = 'Claude is still showing an earlier save prompt. Answer it, then tap again.';
+    else if (X.mode === 'claude') { note.textContent = 'This view of Claude would not take the file' + (code ? ' (' + code + ')' : '') + '. Open the sonifier in a browser on a computer to export.'; }
+    else note.textContent = 'This browser would not save the file. Try the sonifier in a browser on a computer.';
+  }
+}
+
+$('save').addEventListener('click', async () => {
+  if (X.busy) return;
+  if (X.ready) { exportDeliver(); return; }            // second tap: the tap itself authorises the save
+  const opts = exportOpts(), secs = exportSeconds(NS, opts);
+  if (secs > MAX_EXPORT_SECONDS) return;
+  const btn = $('save'), note = $('export-note');
+  if (A.playing || A.holding) stop();                   // free the phone for the render
+  X.busy = true; btn.disabled = true; btn.textContent = 'Rendering…';
+  note.textContent = 'Rendering ' + clock(secs) + ' of audio. On a phone this can take about as long as the audio itself. Keep this page open.';
+  const name = (loaded ? 'sqd-loaded-run' : 'sqd-' + S.mol + '-run-' + S.seed) + (opts.loops > 1 ? '-' + opts.loops + '-loops' : '') + '.wav';
+  try {
+    const buf = await renderRun(sys, run, S.layers, opts);
+    const wav = wavFromBuffer(buf);
+    X.busy = false; btn.disabled = false;
+    X.ready = { name, wav };
+    if (X.mode === 'link') { await exportDeliver(); }
+    else { btn.textContent = 'Save ' + name; note.textContent = 'Ready: ' + clock(buf.duration) + ', ' + Math.max(1, Math.round(wav.byteLength / 1048576)) + ' MB. Tap the button once more to save it.'; }
+  } catch (e) {
+    X.busy = false; btn.disabled = false; X.ready = null;
+    btn.textContent = 'Export WAV';
+    note.textContent = 'The render did not finish, most likely for want of memory. Try fewer loops.';
+  }
+});
+$('loops').addEventListener('change', exportIdle);
+
+/* Which way out this view offers: a share sheet on a phone browser, a plain download on a
+   computer, or Claude's own save prompt when the page runs inside Claude. */
 let standalone = false;
 try { standalone = window.self === window.top; } catch (e) {}
-if (standalone && (window.OfflineAudioContext || window.webkitOfflineAudioContext)) {
-  const btn = $('save');
-  btn.hidden = false;
-  btn.addEventListener('click', async () => {
-    btn.disabled = true; btn.textContent = 'Rendering…';
-    try {
-      const buf = await renderRun(sys, run, S.layers);
-      const url = URL.createObjectURL(new Blob([wavFromBuffer(buf)], { type: 'audio/wav' }));
-      const a = document.createElement('a');
-      a.href = url; a.download = loaded ? 'sqd-loaded-run.wav' : 'sqd-' + S.mol + '-run-' + S.seed + '.wav';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      btn.textContent = 'Exported. Export again';
-    } catch (e) {
-      btn.textContent = 'Could not render the file in this browser';
-    }
-    btn.disabled = false;
-  });
+if (window.OfflineAudioContext || window.webkitOfflineAudioContext) {
+  if (standalone) {
+    let canShareFiles = false;
+    try { canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' })] })); } catch (e) {}
+    const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    X.mode = canShareFiles && touch ? 'share' : 'link';
+    $('export').hidden = false;
+  } else {
+    // Inside Claude: show the controls at once and say plainly whether saving is allowed here.
+    $('export').hidden = false;
+    const settle = d => { if (d) { X.claude = d; X.mode = 'claude'; } else X.blocked = true; exportIdle(); };
+    if (window.claude && typeof window.claude.use === 'function') Promise.resolve(window.claude.use('downloads')).then(settle).catch(() => settle(null));
+    else settle(null);
+  }
 }
 
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ mol: S.mol, noise: S.noise, seed: S.seed, loop: S.loop, layers: S.layers, tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm }, voice: { chord: VOICE.chord, grains: VOICE.grains, arp: VOICE.arp, ref: VOICE.ref } }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ mol: S.mol, noise: S.noise, seed: S.seed, loop: S.loop, layers: S.layers, tune: { mode: TUNE.mode, root: TUNE.root, bpm: TUNE.bpm }, voice: { chord: VOICE.chord, grains: VOICE.grains, arp: VOICE.arp, ref: VOICE.ref }, mix: { grains: MIX.grains, chord: MIX.chord, arp: MIX.arp, ref: MIX.ref } }));
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 </script>
 <script>

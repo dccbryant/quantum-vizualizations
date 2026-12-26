@@ -1,5 +1,5 @@
 // Network first, so a new version always wins; the cache is only for when the phone is offline.
-const CACHE = 'sqd-sonifier-v3';
+const CACHE = 'sqd-sonifier-v4';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
