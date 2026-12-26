@@ -220,16 +220,30 @@ button{font:inherit;color:inherit}
 .notes dl{margin:0;display:grid;grid-template-columns:1fr;gap:10px}
 .notes dt{font-size:14px;font-weight:500}
 .notes dd{margin:2px 0 0;font-size:14px;color:var(--text-2);max-width:65ch}
-.notes p{font-size:13px;color:var(--text-3);max-width:65ch}
+.notes>p{font-size:13px;color:var(--text-3);max-width:65ch}
+.notes dd p{margin:0}
+.notes dd ul{margin:6px 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.notes dd,.notes>p{text-wrap:pretty}
 </style>
 <section class="notes">
   <h2>What you are hearing</h2>
   <dl>
-    <div><dt>Pings are shots</dt><dd>Each one is a sampled arrangement of electrons, pitched by its energy. A hiss is a shot the noise corrupted. A hiss followed by a ping is one that configuration recovery repaired.</dd></div>
-    <div><dt>Sustained tones are energy levels</dt><dd>Up to eight of the molecule's lowest levels, found by diagonalising the Hamiltonian inside the sampled subspace. They settle as shots accumulate, and the chord sinks into tune. The arpeggio plays the same levels from the bottom up, once per step.</dd></div>
-    <div><dt>The reference tone is the right answer</dt><dd id="note-ref"></dd></div>
+    <div><dt>Shots</dt><dd>Each short note is one shot: a sampled configuration, meaning one arrangement of the molecule's electrons, pitched by its energy. A longer, louder note marks a configuration the run has not met before. Many shots land on the same few configurations, which is why some notes keep coming back.</dd></div>
+    <div><dt>Spectrum</dt><dd>The sustained chord is the molecule's lowest energy levels, up to eight of them, worked out from the configurations sampled so far. As shots accumulate the estimates improve and the chord moves down into place.</dd></div>
+    <div><dt>Arpeggio</dt><dd>The same levels played one at a time, lowest first, once per step.</dd></div>
+    <div><dt>Reference</dt><dd id="note-ref"></dd></div>
     <div><dt>Tuning</dt><dd id="note-tune"></dd></div>
-    <div id="note-timbre-box"><dt>Timbre follows the physics</dt><dd>Correlation energy recovered so far sets the depth of echo and reverb. With the original voices, the gap to the first excited level sets the brightness, the number of configurations sharing the ground state sets the richness of the lowest tone, and a shot's waveform shows how many electrons it moved: sine for none, then triangle, sawtooth and square.</dd></div>
+    <div><dt>What the noise control does</dt><dd>
+      <p>Noise is the chance that each qubit is misread. A misread shot usually has the wrong number of electrons, so the method repairs it into a nearby valid configuration and plays that instead. Raising the noise changes the music in three ways.</p>
+      <ul>
+        <li>The shot line roams. At 0% the shots keep hitting the same few configurations, so a few notes repeat. At 10% about two shots in three are repaired, and the line wanders over many more notes.</li>
+        <li>More voices join the chord. Repaired shots bring in configurations that clean sampling rarely reaches. Glucose at 0% finds only one or two, and plays just a few of its eight levels.</li>
+        <li>The chord usually settles sooner. Water typically needs about 1,600 shots at 0% and under 200 at 10%. Nitrogen at rest hardly changes.</li>
+      </ul>
+      <p>That kindness belongs to a molecule this small, where every wrong turn still lands somewhere useful. On real hardware at 72 qubits, too much noise buries the signal.</p>
+    </dd></div>
+    <div id="note-timbre-box"><dt>Timbre</dt><dd>Correlation energy recovered so far sets the depth of echo and reverb. With the original voices, the gap to the first excited level sets the brightness, the number of configurations sharing the ground state sets the richness of the lowest tone, and a shot's waveform shows how many electrons it moved: sine for none, then triangle, sawtooth and square.</dd></div>
+    <div><dt>Voices, levels and loop</dt><dd>Voices change the instrument and levels change the balance. Neither changes a note. With Loop on, the music rests on the settled chord and then returns to the dotted line on the plot, one step before the levels first move.</dd></div>
   </dl>
   <p id="prov"></p>
 </section>
@@ -1503,8 +1517,8 @@ function tuningNotes() {
   $('bpm').value = TUNE.bpm; $('bpm-out').textContent = TUNE.bpm + ' BPM';
   $('note-timbre-box').hidden = isRaw();
   $('note-ref').textContent = isRaw()
-    ? 'It holds the answer at 220 Hz: the exact ground state for the built-in molecules, the best estimate for a loaded run. The beating against it is the error. One beat per second is one millihartree, and chemical accuracy is 1.6.'
-    : 'It holds the root, ' + ROOTS[TUNE.root] + ', which stands for the exact ground state (the best estimate, for a loaded run). The ground-state estimate starts above it and steps down the scale until the two meet.';
+    ? 'A steady tone at 220 Hz that stands for the right answer: the exact ground state for the built-in molecules, the best estimate for a loaded run. The lowest note of the chord beats against it, and the beating is the error. One beat per second is one millihartree, and chemical accuracy is 1.6.'
+    : 'A steady ' + ROOTS[TUNE.root] + ', the root, standing for the right answer: the exact ground state for the built-in molecules, the best estimate for a loaded run. The lowest note of the chord starts above it and steps down the scale until the two meet.';
   $('note-tune').textContent = isRaw()
     ? "One hertz per millihartree. That is the molecule's own spectrum slowed by about 42.6 octaves, then shifted so the ground state sits at 220 Hz."
     : 'Musical pitch rises in step with energy above the ground state, so equal energy gaps are equal intervals. The scale is stretched until this molecule\u2019s levels span about two and a half octaves, then every note is snapped to ' + SCALES[TUNE.mode].name + ' on ' + ROOTS[TUNE.root] + '. Shots far above the levels are brought down by octaves. Choose Raw physics to hear the energies unrounded.';
